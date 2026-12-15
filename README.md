@@ -131,6 +131,8 @@ node_modules/
 EOF
 ```
 
+`*secret*` also ignores folders such as `skills/secrets-manager/`. To sync one, add `!skills/secrets-manager/` and `!skills/secrets-manager/**` at the end of the file.
+
 ### Step 4 — First commit and push
 
 ```bash
@@ -170,9 +172,11 @@ Open `~/.zshrc` (or `~/.bashrc`) and add:
 # Auto-sync Claude Code config across machines
 claude() {
   echo "Syncing Claude config..."
-  if ! git -C ~/.claude pull --rebase --autostash --quiet origin main; then
+  git -C ~/.claude add -A
+  git -C ~/.claude diff --cached --quiet || git -C ~/.claude commit --quiet -m "chore: local edits $(date '+%Y-%m-%d %H:%M')"
+  if ! git -C ~/.claude pull --rebase --quiet origin main; then
     git -C ~/.claude rebase --abort 2>/dev/null
-    echo "Sync failed: fix ~/.claude by hand. This session won't be saved."
+    echo "Sync failed: fix ~/.claude by hand. This session's changes stay local and aren't synced yet."
     command claude "$@"
     return
   fi
@@ -203,7 +207,7 @@ source ~/.zshrc
 
 Every time you run `claude`:
 
-1. It **pulls** the latest config from GitHub before the session starts (rebasing local commits and stashing uncommitted edits). If the pull fails, for example because two machines changed the same line, it aborts the rebase, opens Claude Code anyway, and skips the commit and push so conflict markers never reach GitHub
+1. It **pulls** the latest config from GitHub before the session starts (it first commits any local edits, then rebases them on top). If the pull fails, for example because two machines changed the same line, it aborts the rebase, opens Claude Code anyway, and skips the commit and push so conflict markers never reach GitHub
 2. Opens Claude Code normally
 3. When you exit, it stages what the `.gitignore` allowlist permits, prints the changed files, then **commits and pushes** them
 4. It returns Claude's exit code, so scripts that call `claude` still see failures
@@ -288,10 +292,10 @@ To share a slash command from `commands/`, turn it into a skill: move `commands/
 
 **`git push` fails with "non-fast-forward"**
 
-Another machine pushed changes first. Pull and rebase:
+Another machine pushed changes first. Pull and rebase (`--autostash` keeps uncommitted edits):
 
 ```bash
-git -C ~/.claude pull --rebase origin main
+git -C ~/.claude pull --rebase --autostash origin main
 git -C ~/.claude push origin HEAD:main
 ```
 
@@ -316,7 +320,7 @@ Then rotate the secret — pushing to GitHub exposes it even after deletion unle
 A new `.gitignore` doesn't untrack files Git already tracks. Check for secrets and machine-local files the old blocklist let through:
 
 ```bash
-git -C ~/.claude ls-files | grep -iE 'credential|\.env|todos/|statsig/'
+git -C ~/.claude ls-files | grep -iE 'credential|\.env|settings\.local|todos/|statsig/'
 ```
 
 Remove each match with the `git rm --cached` steps above, and rotate any credential you find.
@@ -345,7 +349,7 @@ Yes, and it's the default in this guide (`gh repo create ... --private`). Everyt
 
 ### What happens if two machines push at the same time?
 
-The second push fails with a non-fast-forward error. The next `claude` run rebases before the session starts, so that push goes through. If both machines changed the same lines, the rebase can't finish: the function aborts it, prints "Sync failed", and doesn't save that session. Run `git -C ~/.claude pull --rebase origin main`, fix the conflicting files, `git -C ~/.claude rebase --continue`, then push.
+The second push fails with a non-fast-forward error. The next `claude` run rebases before the session starts, so that push goes through. If both machines changed the same lines, the rebase can't finish: the function aborts it, prints "Sync failed", and keeps that session's changes local without pushing them. Run `git -C ~/.claude pull --rebase --autostash origin main`, fix the conflicting files, `git -C ~/.claude rebase --continue`, then push.
 
 ### Is it safe to make the repo public?
 
