@@ -1,35 +1,42 @@
-# Never version these
-.api_key
-credentials.json
-secrets/
-*.key
-*.pem
-auth.json
-*.token
+# Allowlist: ignore everything, then re-include only what you want to sync
+*
 
-# Claude Code runtime / cache (machine-specific, not portable)
-cache/
-backups/
-file-history/
-history.jsonl
-paste-cache/
-plugins/
-projects/
-shell-snapshots/
-plans/
-session-env/
-transcripts/
-sessions/
-*.log
-clipboard/
-project_clones/
-.cache/
-
-# Always version these (explicit allowlist)
+!.gitignore
 !CLAUDE.md
 !settings.json
 !commands/
+!commands/**
 !skills/
+!skills/**
 !hooks/
+!hooks/**
 !agents/
+!agents/**
 !rules/
+!rules/**
+
+# Files of this sample repo (not part of a real ~/.claude)
+!README.md
+!LICENSE
+!CONTRIBUTING.md
+!AGENTS.md
+!claude-code-skills/
+!claude-code-skills/**
+!.claude-plugin/
+!.claude-plugin/**
+
+# Never version secrets, even inside an allowed folder
+.credentials.json
+credentials.json
+.api_key
+auth.json
+*.key
+*.pem
+*.token
+.env*
+id_rsa*
+*secret*
+secrets/
+node_modules/
+.DS_Store
+*.log
