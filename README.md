@@ -20,6 +20,7 @@
 | `CLAUDE.md` | Global instructions, preferences, and context that Claude reads at session start |
 | `settings.json` | Model selection, permissions, and environment config |
 | `commands/` | Custom slash commands (`.md` files) available in every session |
+| `skills/` | Agent Skills (`skills/<name>/SKILL.md`), shared with Kiro |
 | `hooks/` | Shell hooks that run before or after Claude tool calls |
 | `agents/` | Custom sub-agents with specialized behaviors |
 | `rules/` | Reusable rule sets for specific workflows |
@@ -120,7 +121,13 @@ auth.json
 *.key
 *.pem
 *.token
-.env
+.env*
+id_rsa*
+*secret*
+secrets/
+node_modules/
+.DS_Store
+*.log
 EOF
 ```
 
@@ -163,7 +170,12 @@ Open `~/.zshrc` (or `~/.bashrc`) and add:
 # Auto-sync Claude Code config across machines
 claude() {
   echo "Syncing Claude config..."
-  git -C ~/.claude pull --rebase --autostash --quiet origin main
+  if ! git -C ~/.claude pull --rebase --autostash --quiet origin main; then
+    git -C ~/.claude rebase --abort 2>/dev/null
+    echo "Sync failed: fix ~/.claude by hand. This session won't be saved."
+    command claude "$@"
+    return
+  fi
 
   command claude "$@"
   local rc=$?
@@ -191,7 +203,7 @@ source ~/.zshrc
 
 Every time you run `claude`:
 
-1. It **pulls** the latest config from GitHub before the session starts (rebasing local commits and stashing uncommitted edits)
+1. It **pulls** the latest config from GitHub before the session starts (rebasing local commits and stashing uncommitted edits). If the pull fails, for example because two machines changed the same line, it aborts the rebase, opens Claude Code anyway, and skips the commit and push so conflict markers never reach GitHub
 2. Opens Claude Code normally
 3. When you exit, it stages what the `.gitignore` allowlist permits, prints the changed files, then **commits and pushes** them
 4. It returns Claude's exit code, so scripts that call `claude` still see failures
@@ -262,7 +274,13 @@ The loop only creates links. It never overwrites or deletes anything already in 
 
 To share a slash command from `commands/`, turn it into a skill: move `commands/summarize-pr.md` to `skills/summarize-pr/SKILL.md` and add `name: summarize-pr` and a `description` in YAML frontmatter. Both tools then offer it as `/summarize-pr`.
 
-> **Used the old `sync-to-kiro.sh` script from this README?** Stop running it and remove it from your `claude()` function. It deleted every file in `~/.kiro/steering/` without a matching Claude command, including steering files you wrote yourself.
+> **Used the old `sync-to-kiro.sh` script from this README?** It deleted every file in `~/.kiro/steering/` without a matching Claude command, including steering files you wrote yourself. Delete the `bash ~/.claude/hooks/sync-to-kiro.sh` line from your old `claude()` function, then remove the script from the repo so it stops syncing to your other machines:
+>
+> ```bash
+> git -C ~/.claude rm hooks/sync-to-kiro.sh
+> git -C ~/.claude commit -m "remove sync-to-kiro.sh"
+> git -C ~/.claude push origin HEAD:main
+> ```
 
 ---
 
@@ -293,6 +311,16 @@ git -C ~/.claude push origin HEAD:main
 
 Then rotate the secret — pushing to GitHub exposes it even after deletion unless you rewrite history.
 
+**Upgrading from the old `.gitignore`?**
+
+A new `.gitignore` doesn't untrack files Git already tracks. Check for secrets and machine-local files the old blocklist let through:
+
+```bash
+git -C ~/.claude ls-files | grep -iE 'credential|\.env|todos/|statsig/'
+```
+
+Remove each match with the `git rm --cached` steps above, and rotate any credential you find.
+
 ---
 
 ## Security Best Practices
@@ -317,7 +345,7 @@ Yes, and it's the default in this guide (`gh repo create ... --private`). Everyt
 
 ### What happens if two machines push at the same time?
 
-The second push will fail with a non-fast-forward error. Run `git -C ~/.claude pull --rebase origin main` and push again. The next `claude` run also rebases before the session starts, so the following push goes through.
+The second push fails with a non-fast-forward error. The next `claude` run rebases before the session starts, so that push goes through. If both machines changed the same lines, the rebase can't finish: the function aborts it, prints "Sync failed", and doesn't save that session. Run `git -C ~/.claude pull --rebase origin main`, fix the conflicting files, `git -C ~/.claude rebase --continue`, then push.
 
 ### Is it safe to make the repo public?
 

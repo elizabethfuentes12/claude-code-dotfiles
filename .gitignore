@@ -33,4 +33,10 @@ auth.json
 *.key
 *.pem
 *.token
-.env
+.env*
+id_rsa*
+*secret*
+secrets/
+node_modules/
+.DS_Store
+*.log
