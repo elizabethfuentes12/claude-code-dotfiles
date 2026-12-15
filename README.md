@@ -8,7 +8,7 @@
 
 **Claude Code dotfiles** let you version-control your `~/.claude` directory — including `CLAUDE.md`, custom slash commands, settings, hooks, and agents — so your AI coding environment stays in sync across every machine you use. No extra tools required: just Git and a shell function.
 
-> This approach works with any terminal-based AI coding assistant that stores config in a dotfiles directory. The examples below focus on [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Anthropic's CLI for software engineering.
+> This approach works with any terminal-based AI coding assistant that stores config in a dotfiles directory. The examples below focus on [Claude Code](https://code.claude.com/docs/en/overview), Anthropic's CLI for software engineering.
 
 ---
 
@@ -43,22 +43,23 @@ This dotfiles repo fixes that: treat `~/.claude` as a Git repository, push it to
 
 ## What Files Are Excluded From Sync
 
-These files are machine-specific or sensitive and are excluded via `.gitignore`:
+The `.gitignore` is an allowlist: it ignores everything, then re-includes `CLAUDE.md`, `settings.json`, `commands/`, `skills/`, `hooks/`, `agents/` and `rules/`. Anything else stays on the machine, including:
 
 | Excluded | Reason |
 |----------|--------|
+| `.credentials.json` | Claude Code login token (Linux and Windows). **Never version it** |
+| `settings.local.json`, `todos/`, `statsig/` | Local state |
 | `cache/`, `backups/`, `file-history/` | Local ephemeral data, not portable |
 | `history.jsonl` | Conversation history — private and machine-specific |
 | `projects/`, `shell-snapshots/`, `paste-cache/` | Machine-specific runtime data |
 | `plugins/`, `plans/`, `session-env/` | Local runtime state |
-| `*.log`, `sessions/`, `transcripts/` | Temporary files |
-| `*.key`, `*.pem`, `credentials.json`, `*.token` | **Never version secrets** |
+| `*.key`, `*.pem`, `*.token`, `.env` | Blocked even inside an allowed folder |
 
 ---
 
 ## Prerequisites
 
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed: `npm install -g @anthropic-ai/claude-code`
+- [Claude Code](https://code.claude.com/docs/en/setup) installed: `curl -fsSL https://claude.ai/install.sh | bash` (or `npm install -g @anthropic-ai/claude-code@latest`)
 - [Git](https://git-scm.com/) installed
 - [GitHub CLI](https://cli.github.com/) (`gh`) — optional but recommended
 - A GitHub account
@@ -73,69 +74,61 @@ Do this once, on your primary machine.
 
 ```bash
 # Option A: using GitHub CLI
-gh repo create claude-code-dotfiles --public
+gh repo create claude-code-dotfiles --private
 
-# Option B: go to github.com/new and create it manually
+# Option B: go to github.com/new and create a private repo manually
 ```
 
-> **Public or private?** Public repos let the community learn from your config. Private keeps it just for you. Either works — never put secrets in `CLAUDE.md`.
+> **Keep it private.** The shell function below commits and pushes `settings.json` every time you exit Claude, without asking. Only make the repo public if you review every commit and keep secrets out of `CLAUDE.md` and `settings.json`.
 
 ### Step 2 — Initialize Git in `~/.claude`
 
 ```bash
 cd ~/.claude
-git init
+git init -b main
 git remote add origin git@github.com:YOUR-USERNAME/claude-code-dotfiles.git
 ```
 
 ### Step 3 — Create the `.gitignore`
 
-This is the most important step. Use an explicit allowlist so only the files you choose get versioned.
+This is the most important step. The file ignores everything (`*`), then re-includes only the files you choose. Folders need two lines: `!commands/` lets Git enter the folder and `!commands/**` includes the files inside it.
 
 ```bash
 cat > ~/.claude/.gitignore << 'EOF'
-# Never version these
-.api_key
-credentials.json
-secrets/
-*.key
-*.pem
-auth.json
-*.token
+# Allowlist: ignore everything, then re-include only what you want to sync
+*
 
-# Claude Code runtime / cache (machine-specific, not portable)
-cache/
-backups/
-file-history/
-history.jsonl
-paste-cache/
-plugins/
-projects/
-shell-snapshots/
-plans/
-session-env/
-transcripts/
-sessions/
-*.log
-clipboard/
-project_clones/
-.cache/
-
-# Always version these (explicit allowlist)
+!.gitignore
 !CLAUDE.md
 !settings.json
 !commands/
+!commands/**
 !skills/
+!skills/**
 !hooks/
+!hooks/**
 !agents/
+!agents/**
 !rules/
+!rules/**
+
+# Never version secrets, even inside an allowed folder
+.credentials.json
+credentials.json
+.api_key
+auth.json
+*.key
+*.pem
+*.token
+.env
 EOF
 ```
 
 ### Step 4 — First commit and push
 
 ```bash
-git add CLAUDE.md settings.json commands/
+git add -A
+git status --short   # check that only your config files are listed
 git commit -m "Initial Claude Code config"
 git push -u origin main
 ```
@@ -170,19 +163,21 @@ Open `~/.zshrc` (or `~/.bashrc`) and add:
 # Auto-sync Claude Code config across machines
 claude() {
   echo "Syncing Claude config..."
-  git -C ~/.claude pull origin main --quiet
+  git -C ~/.claude pull --rebase --autostash --quiet origin main
 
   command claude "$@"
+  local rc=$?
 
   echo "Saving config changes..."
-  git -C ~/.claude add CLAUDE.md settings.json commands/ hooks/ agents/ rules/ 2>/dev/null
+  git -C ~/.claude add -A
   if ! git -C ~/.claude diff --cached --quiet; then
-    git -C ~/.claude commit -m "chore: sync config $(date '+%Y-%m-%d %H:%M')"
-    git -C ~/.claude push origin HEAD:main --quiet
-    echo "Config updated on GitHub"
+    git -C ~/.claude diff --cached --stat
+    git -C ~/.claude commit --quiet -m "chore: sync config $(date '+%Y-%m-%d %H:%M')"
+    git -C ~/.claude push origin HEAD:main --quiet && echo "Config updated on GitHub"
   else
     echo "No changes"
   fi
+  return $rc
 }
 ```
 
@@ -196,9 +191,12 @@ source ~/.zshrc
 
 Every time you run `claude`:
 
-1. It **pulls** the latest config from GitHub before the session starts
+1. It **pulls** the latest config from GitHub before the session starts (rebasing local commits and stashing uncommitted edits)
 2. Opens Claude Code normally
-3. When you exit, it **commits and pushes** any changes automatically
+3. When you exit, it stages what the `.gitignore` allowlist permits, prints the changed files, then **commits and pushes** them
+4. It returns Claude's exit code, so scripts that call `claude` still see failures
+
+> **Never put API keys or tokens in `settings.json`.** Its `env` block is pushed with everything else. Export secrets in your shell profile instead, or use the `apiKeyHelper` setting to fetch them at runtime.
 
 ---
 
@@ -245,100 +243,26 @@ Now `/summarize-pr` is available in every session, on every machine.
 
 ---
 
-## Optional — Sync Commands to Kiro (macOS only)
+## Optional — Share Skills With Kiro
 
-> This section is optional and only applies if you use [Kiro](https://kiro.dev), AWS's AI IDE for macOS.
+> This section is optional and only applies if you use [Kiro](https://kiro.dev), AWS's AI IDE and CLI for macOS, Windows and Linux.
 
-If you use both Claude Code and Kiro, you can reuse the same slash commands in both tools. Claude Code commands live in `~/.claude/commands/` as `.md` files with a Claude-specific YAML frontmatter. Kiro reads steering files from `~/.kiro/steering/` with a different frontmatter format.
-
-The script below converts your Claude commands to Kiro steering files automatically — stripping Claude's frontmatter and adding Kiro's `inclusion: manual` header.
-
-### Setup
-
-**Step 1 — Save the script**
+Claude Code and [Kiro](https://kiro.dev/docs/skills/) both read Agent Skills: a folder with a `SKILL.md` file whose `name` matches the folder. Claude Code loads them from `~/.claude/skills/<name>/`, and Kiro loads global skills from `~/.kiro/skills/<name>/`. Link each skill folder once and both tools use the same files:
 
 ```bash
-mkdir -p ~/.claude/hooks
-cat > ~/.claude/hooks/sync-to-kiro.sh << 'EOF'
-#!/bin/bash
-# Syncs ~/.claude/commands/*.md to ~/.kiro/steering/
-# Strips Claude frontmatter (name/description) and adds Kiro's inclusion: manual
-
-CLAUDE_COMMANDS="$HOME/.claude/commands"
-KIRO_STEERING="$HOME/.kiro/steering"
-
-mkdir -p "$KIRO_STEERING"
-
-synced=0
-deleted=0
-
-# Sync new and modified files
-for src in "$CLAUDE_COMMANDS"/*.md; do
-    [ -f "$src" ] || continue
-
-    filename=$(basename "$src")
-    dst="$KIRO_STEERING/$filename"
-
-    # Extract content after Claude's frontmatter (after the second ---)
-    content=$(awk 'BEGIN{count=0} /^---/{count++; next} count>=2{print}' "$src")
-
-    new_content="---
-inclusion: manual
----
-$content"
-
-    # Only write if content changed
-    if [ ! -f "$dst" ] || [ "$new_content" != "$(cat "$dst")" ]; then
-        printf '%s\n' "$new_content" > "$dst"
-        echo "[sync-to-kiro] Updated: $filename"
-        ((synced++))
-    fi
+mkdir -p ~/.kiro/skills
+for skill in ~/.claude/skills/*/; do
+  [ -d "$skill" ] || continue
+  name=$(basename "$skill")
+  [ -e ~/.kiro/skills/"$name" ] || ln -s "${skill%/}" ~/.kiro/skills/"$name"
 done
-
-# Remove steering files that no longer have a matching command
-for dst in "$KIRO_STEERING"/*.md; do
-    [ -f "$dst" ] || continue
-    filename=$(basename "$dst")
-    if [ ! -f "$CLAUDE_COMMANDS/$filename" ]; then
-        rm "$dst"
-        echo "[sync-to-kiro] Removed: $filename"
-        ((deleted++))
-    fi
-done
-
-if [ "$synced" -eq 0 ] && [ "$deleted" -eq 0 ]; then
-    echo "[sync-to-kiro] Nothing to sync."
-fi
-EOF
-chmod +x ~/.claude/hooks/sync-to-kiro.sh
 ```
 
-**Step 2 — Run it manually or hook it to your workflow**
+The loop only creates links. It never overwrites or deletes anything already in `~/.kiro`. Run it again after you add a new skill. If Kiro doesn't pick up a linked skill, or you're on Windows without symlink support, copy the folder instead: `cp -R ~/.claude/skills/<name> ~/.kiro/skills/`.
 
-```bash
-bash ~/.claude/hooks/sync-to-kiro.sh
-```
+To share a slash command from `commands/`, turn it into a skill: move `commands/summarize-pr.md` to `skills/summarize-pr/SKILL.md` and add `name: summarize-pr` and a `description` in YAML frontmatter. Both tools then offer it as `/summarize-pr`.
 
-Or add it to your auto-sync shell function so it runs every time you exit Claude:
-
-```bash
-claude() {
-  git -C ~/.claude pull origin main --quiet
-  command claude "$@"
-  bash ~/.claude/hooks/sync-to-kiro.sh
-  # ... rest of your sync logic
-}
-```
-
-### How it works
-
-- Reads every `.md` file in `~/.claude/commands/`
-- Strips the Claude YAML frontmatter block (`name`, `description`)
-- Writes the file to `~/.kiro/steering/` with `inclusion: manual` as the new header
-- Deletes any Kiro steering file whose source command no longer exists
-- Skips files that haven't changed (content diff before writing)
-
-> **Note:** The `inclusion: manual` setting means the steering file is only applied when you explicitly reference it in Kiro — it won't be injected into every conversation automatically.
+> **Used the old `sync-to-kiro.sh` script from this README?** Stop running it and remove it from your `claude()` function. It deleted every file in `~/.kiro/steering/` without a matching Claude command, including steering files you wrote yourself.
 
 ---
 
@@ -373,10 +297,10 @@ Then rotate the secret — pushing to GitHub exposes it even after deletion unle
 
 ## Security Best Practices
 
-- Use an explicit allowlist in `.gitignore` rather than a blocklist
-- Never put credentials, API keys, or account IDs in `CLAUDE.md` or `settings.json`
+- Use an explicit allowlist in `.gitignore` (starts with `*`) rather than a blocklist
+- Never put credentials, API keys, or account IDs in `CLAUDE.md` or `settings.json` (including its `env` block)
+- Keep the repo private unless you review every commit
 - Keep cloud credentials in their respective CLI config files (`~/.aws/credentials`, etc.), not here
-- If using a public repo, review every commit before pushing
 - Use SSH (`git@github.com:...`) instead of HTTPS for the remote
 
 ---
@@ -385,19 +309,19 @@ Then rotate the secret — pushing to GitHub exposes it even after deletion unle
 
 ### Does this work on Linux and macOS?
 
-Yes. The shell function works on any system with `bash` or `zsh`. The Kiro sync section is macOS-only because Kiro currently targets macOS.
+Yes. The shell function works on any system with `bash` or `zsh`. Kiro runs on macOS, Windows and Linux.
 
 ### Can I use this with a private GitHub repo?
 
-Yes. Set `--private` instead of `--public` when creating the repo with `gh repo create`. Everything else works the same.
+Yes, and it's the default in this guide (`gh repo create ... --private`). Everything works the same.
 
 ### What happens if two machines push at the same time?
 
-The second push will fail with a non-fast-forward error. Run `git -C ~/.claude pull --rebase origin main` and push again. The shell function handles most cases automatically.
+The second push will fail with a non-fast-forward error. Run `git -C ~/.claude pull --rebase origin main` and push again. The next `claude` run also rebases before the session starts, so the following push goes through.
 
 ### Is it safe to make the repo public?
 
-Yes, as long as you never commit secrets, API keys, credentials, or personal information. The `.gitignore` excludes sensitive files by default. Review every commit before pushing.
+Only if you review every commit. The shell function pushes `settings.json` and your commands on every exit, so a token pasted into either one becomes public. The allowlist `.gitignore` keeps everything else, including `.credentials.json`, out of Git.
 
 ### Can I sync Claude Code config without GitHub?
 
@@ -405,7 +329,7 @@ Yes. You can use any Git remote: GitLab, Bitbucket, or a self-hosted server. Rep
 
 ### How do I add a new file to the sync?
 
-Add it to the allowlist in `.gitignore` (with a `!` prefix) and to the `git add` line in the shell function.
+Add it to the allowlist in `.gitignore` with a `!` prefix. For a folder, add two lines: `!folder/` and `!folder/**`. The shell function stages whatever the allowlist permits.
 
 ---
 
