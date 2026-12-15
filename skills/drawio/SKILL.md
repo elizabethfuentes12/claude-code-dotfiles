@@ -83,7 +83,7 @@ AWS services. This renders the official AWS icon inside a clean rounded square.
 | DynamoDB Stream | `resIcon=mxgraph.aws4.dynamodb_stream` | `#C925D1` |
 | Amazon S3 | `resIcon=mxgraph.aws4.s3` | `#3F8624` |
 | Amazon API Gateway | `resIcon=mxgraph.aws4.api_gateway` | `#E7157B` |
-| Amazon Bedrock AgentCore | `resIcon=mxgraph.aws4.bedrock` | `#01A88D` | NOTE: `bedrock_agentcore` does NOT render. Use `bedrock` instead. |
+| Amazon Bedrock AgentCore | `resIcon=mxgraph.aws4.bedrock_agentcore` | `#01A88D` |
 | Amazon Bedrock | `resIcon=mxgraph.aws4.bedrock` | `#01A88D` |
 | Amazon Transcribe | `resIcon=mxgraph.aws4.transcribe` | `#01A88D` |
 | AWS Secrets Manager | `resIcon=mxgraph.aws4.secrets_manager` | `#DD344C` |
@@ -92,6 +92,8 @@ AWS services. This renders the official AWS icon inside a clean rounded square.
 | Amazon SQS | `resIcon=mxgraph.aws4.sqs` | `#E7157B` |
 | Amazon Connect | `resIcon=mxgraph.aws4.connect` | `#3334B9` |
 | End User Messaging | `resIcon=mxgraph.aws4.end_user_messaging` | `#E7157B` |
+
+If an older draw.io build shows a blank AgentCore icon, use `resIcon=mxgraph.aws4.bedrock` instead.
 
 ### Template (use for ALL services, change resIcon and fillColor):
 ```xml
@@ -230,10 +232,12 @@ For third-party services, use `shape=image` with external CDN URLs:
 - Color is optional hex without `#`
 - YouTube: `https://cdn.simpleicons.org/youtube/FF0000`
 - Meta: `https://cdn.simpleicons.org/meta/0081FB`
+- No color needed, or the CDN is blocked: `https://cdn.jsdelivr.net/npm/simple-icons@v16/icons/{name}.svg`
 
 **Known brand logo URLs**:
 - Strands Agents: `https://strandsagents.com/latest/assets/logo-github.svg`
-- TwelveLabs: `https://vectorseek.com/wp-content/uploads/2025/12/TwelveLabs-Logo-PNG-SVG-Vecto-01.png`
+
+For other vendors, use the logo from the vendor's own press or brand page. Don't hot-link logos from third-party download sites.
 
 **Built-in weblogos**: `shape=mxgraph.weblogos.whatsapp` (preferred when available)
 
