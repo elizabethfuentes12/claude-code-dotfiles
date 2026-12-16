@@ -2,7 +2,8 @@
 
 ## Project overview
 A tutorial repo: `README.md` shows how to version `~/.claude` with Git and auto-sync it with a `claude()` shell
-function, and `claude-code-skills/` ships the `drawio` Claude Code skill (AWS architecture diagrams in draw.io).
+function, and `skills/drawio/` ships the `drawio` Claude Code skill (AWS architecture diagrams in draw.io), also
+installable as a plugin from this repo's marketplace.
 There is no application code, build or AWS deployment; the shell snippets inside the READMEs are the product.
 
 ## Layout
@@ -19,6 +20,7 @@ export HOME="$(mktemp -d)" && cd "$HOME"
 ```
 
 Check `.gitignore` changes with `git status --short` or `git check-ignore -v <path>` in a scratch repo.
+Check plugin changes with `claude plugin validate .` from the repo root.
 
 ## Conventions
 - Every command in a README stays copy-pasteable and runnable top to bottom.

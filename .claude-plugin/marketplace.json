@@ -1,0 +1,15 @@
+{
+  "name": "claude-code-dotfiles",
+  "description": "Claude Code skills from the claude-code-dotfiles sample repo",
+  "owner": {
+    "name": "Elizabeth Fuentes",
+    "url": "https://github.com/elizabethfuentes12"
+  },
+  "plugins": [
+    {
+      "name": "drawio",
+      "source": "./",
+      "description": "AWS architecture diagrams in draw.io format with official AWS4 icons"
+    }
+  ]
+}

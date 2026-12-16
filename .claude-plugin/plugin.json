@@ -1,0 +1,11 @@
+{
+  "name": "drawio",
+  "description": "Generates AWS architecture diagrams in draw.io (.drawio) format with official AWS4 icons, color-coded flows and region containers",
+  "author": {
+    "name": "Elizabeth Fuentes",
+    "url": "https://github.com/elizabethfuentes12"
+  },
+  "repository": "https://github.com/elizabethfuentes12/claude-code-dotfiles",
+  "license": "MIT-0",
+  "keywords": ["aws", "drawio", "architecture-diagram"]
+}
