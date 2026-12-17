@@ -46,6 +46,10 @@ cp -R skills/drawio ~/.kiro/skills/
 
 ---
 
+### Option 4 — Install as a Claude Code plugin
+
+See [PLUGIN.md](PLUGIN.md): add this repo as a plugin marketplace and install `drawio` with `claude plugin install`.
+
 ## How to Create Your Own Skills
 
 1. Create a folder in `~/.claude/skills/` with a `SKILL.md` file inside
